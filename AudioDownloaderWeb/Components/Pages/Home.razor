@@ -1,0 +1,56 @@
+﻿@page "/"
+@rendermode InteractiveServer
+@inject NavigationManager Navigation
+@inject IDownloadPackage downloadPackage
+@using YoutubeExplode
+@using YoutubeExplode.Videos.Streams
+@using AudioDownloaderWeb
+
+<PageTitle>Audio Downloader</PageTitle>
+
+<h1>Audio Downloader</h1>
+
+<div style="width:30%;">
+    <label>URL:</label> <InputText @bind-Value="_url" disabled="@_inProgress" style="width:100%;" /><br />
+</div>
+<button @onclick="download" disabled="@_inProgress" style="width:30%;">GENERATE</button><br />
+@if (_inProgress)
+{
+    <progress value="@_progress" max="100" style="width:30%;" />
+}
+else if (!_inProgress && downloadPackage.Stream.Length > 0)
+{
+    <a href="Download/download" download="audio.mp3">DOWNLOAD</a>
+}
+
+@code{
+    private string _url = "";
+    private int _progress = 0;
+    private bool _inProgress = false;
+
+    private async void download()
+    {
+        _inProgress = true;
+        StateHasChanged();
+
+        var youtube = new YoutubeClient();
+
+        var video = await youtube.Videos.GetAsync(_url);
+        var manifest = await youtube.Videos.Streams.GetManifestAsync(video.Id);
+
+        var streamInfo = manifest.GetAudioOnlyStreams().GetWithHighestBitrate();
+        downloadPackage.Stream.Position = 0;
+        downloadPackage.Stream.SetLength(0);
+        var progress = new Progress<double>(v =>
+        {
+            _progress = (int)(100 * v);
+            StateHasChanged();
+        });
+        await youtube.Videos.Streams.CopyToAsync(streamInfo, downloadPackage.Stream, progress);
+
+        downloadPackage.Stream.Position = 0;
+
+        _inProgress = false;
+        StateHasChanged();
+    }
+}
